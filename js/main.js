@@ -206,8 +206,24 @@ function groupStats(d) {
   d.pieces.forEach((p) => { if (p.group != null) (gs[p.group] ||= []).push(p); });
   return Object.values(gs).sort((a, b) => b.length - a.length || b[0].area - a[0].area);
 }
+// Step motion is drawn by setting SVG transform attributes each frame (rotate(a cx cy)), so the
+// centre of every turn is exact in every browser, without relying on CSS transform-box.
+let stageToken = 0;
+const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 function setStep(s, fresh) {
   step = s;
+  const token = ++stageToken;
+  const run = (fn, duration, delay = 0, loop = false) => {
+    if (reduced) { fn(1); return; }
+    const t0 = performance.now() + delay;
+    const tick = (now) => {
+      if (token !== stageToken) return;
+      let t = (now - t0) / duration;
+      if (t >= 0) { t = loop ? t % 1 : Math.min(1, t); fn(t); if (!loop && t >= 1) return; }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
   document.querySelectorAll('#steps button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.step === s));
   stage.getAnimations({ subtree: true }).forEach((a) => a.cancel());
   const under = $('#L-under', stage), over = $('#L-over', stage), pcsG = $('#L-pieces', stage);
@@ -218,7 +234,7 @@ function setStep(s, fresh) {
   const c = cur, d = c.data, [cx, cy] = d.centroid, sym = c.sym, cap = $('#step-cap');
 
   if (s === 'whole') {
-    cap.textContent = `${c.mon}, ${c.monEn}. ${c.gloss}.`;
+    cap.textContent = `${c.gloss}.`;
     if (!quietDraw) pcs.forEach((p, i) => p.animate([{ fillOpacity: 0, stroke: 'var(--shiro)', strokeWidth: 4, strokeDasharray: '1 1', strokeDashoffset: 1 }, { fillOpacity: 0, stroke: 'var(--shiro)', strokeWidth: 4, strokeDasharray: '1 1', strokeDashoffset: 0, offset: 0.7 }, { fillOpacity: 1, strokeWidth: 0, strokeDasharray: '1 1', strokeDashoffset: 0 }], { duration: reduced ? 0 : 1100, delay: reduced ? 0 : Math.min(i * 40, 1200), easing: 'ease-in-out', fill: 'both' }));
   }
   if (s === 'pieces') {
@@ -231,7 +247,7 @@ function setStep(s, fresh) {
       if (color.has(p)) el.style.fill = color.get(p);
     }));
     const singles = d.pieces.filter((p) => p.group == null && !p.dust).length, dust = d.pieces.find((p) => p.dust);
-    cap.innerHTML = `${d.components} separate pieces of ink, pulled apart. Pieces with the same area share a colour: the shapes the painter repeated.` +
+    cap.innerHTML = `${d.components} pieces of ink. Matching colours are the shapes the painter repeated.` +
       `<span class="legend">${groups.slice(0, 6).map((g, gi) => `<span><i style="background:${GROUP_COLORS[gi]}"></i>${g.length} matching</span>`).join('')}${singles ? `<span><i style="background:var(--shiro)"></i>${singles} unique</span>` : ''}${dust ? `<span>${dust.dust} tiny details</span>` : ''}</span>`;
   }
   if (s === 'symmetry') {
@@ -243,16 +259,17 @@ function setStep(s, fresh) {
     if (sym.n > 1) {
       const ghost = document.createElementNS(NS, 'use');
       ghost.setAttribute('href', '#pcs'); ghost.setAttribute('fill', 'var(--kihada)'); ghost.setAttribute('opacity', '0.45');
-      ghost.style.transformOrigin = `${cx}px ${cy}px`; ghost.style.transformBox = 'view-box';
       over.append(ghost);
-      if (!reduced) {
-        const n = sym.n === Infinity ? 1 : sym.n, frames = [];
-        for (let k = 0; k <= n; k++) { frames.push({ transform: `rotate(${(k * 360) / n}deg)`, offset: k / n }); }
-        ghost.animate(sym.n === Infinity ? [{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }] : frames.flatMap((f, k) => k === 0 ? [f] : [{ ...f, offset: f.offset - 0.5 / n }, f]).map((f, i, a) => ({ ...f, offset: i === 0 ? 0 : i === a.length - 1 ? 1 : f.offset })), { duration: (sym.n === Infinity ? 6 : sym.n * 1.4) * 1000, iterations: Infinity, easing: 'cubic-bezier(.6,0,.3,1)' });
-      }
+      const n = sym.n === Infinity ? 0 : sym.n;
+      // hold, then turn one step about the crest's own centre; repeat
+      run((t) => {
+        let a;
+        if (!n) a = t * 360;
+        else { const seg = t * n, k = Math.floor(seg), u = seg - k; a = (k + easeIO(Math.min(1, Math.max(0, (u - 0.5) * 2)))) * (360 / n); }
+        ghost.setAttribute('transform', `rotate(${a.toFixed(2)} ${cx} ${cy})`);
+      }, (n ? n * 1.4 : 6) * 1000, 0, true);
     }
-    const peaks = sym.n > 1 && sym.n !== Infinity ? `It peaks every ${Math.round(360 / sym.n)}°.` : '';
-    cap.innerHTML = `The yellow line shows how much the crest overlaps itself as it turns through 360°: further out means a closer match. ${peaks} Blue dashes mark mirror axes. Result: <b>${symText(sym)}</b>.`;
+    cap.innerHTML = `<b>${symText(sym)}</b>. The yellow trace bulges where a turn lands on the original.`;
   }
   if (s === 'unit') {
     const n = sym.n === Infinity ? 36 : sym.n;
@@ -261,30 +278,31 @@ function setStep(s, fresh) {
       const w = 360 / n, a0 = -90 - w / 2, R = 900;
       const P = (a) => `${(cx + R * Math.cos((a * Math.PI) / 180)).toFixed(1)} ${(cy + R * Math.sin((a * Math.PI) / 180)).toFixed(1)}`;
       over.innerHTML = `<clipPath id="wedge"><path d="M${cx} ${cy}L${P(a0)}A${R} ${R} 0 ${w > 180 ? 1 : 0} 1 ${P(a0 + w)}Z"/></clipPath>` +
-        Array.from({ length: n }, (_, k) => `<g class="cp" style="transform-origin:${cx}px ${cy}px;transform-box:view-box"><use href="#pcs" clip-path="url(#wedge)" fill="${k ? 'var(--shiro)' : 'var(--kihada)'}"/></g>`).join('') +
+        Array.from({ length: n }, (_, k) => `<g class="cp"${k ? ` opacity="0" transform="rotate(${(k - 1) * w} ${cx} ${cy})"` : ''}><use href="#pcs" clip-path="url(#wedge)" fill="${k ? 'var(--shiro)' : 'var(--kihada)'}"/></g>`).join('') +
         `<path d="M${P(a0)}L${cx} ${cy}L${P(a0 + w)}" fill="none" stroke="var(--kihada)" stroke-width="5" stroke-dasharray="10 8"/>`;
       [...over.querySelectorAll('.cp')].forEach((g, k) => {
         if (!k) return;
-        g.animate([{ transform: `rotate(${(k - 1) * w}deg)`, opacity: 0 }, { transform: `rotate(${k * w}deg)`, opacity: 1 }], { duration: reduced ? 0 : 600, delay: reduced ? 0 : 500 + k * (n > 12 ? 60 : 380), easing: 'cubic-bezier(.5,0,.3,1)', fill: 'both' });
+        run((t) => { const e = easeIO(t); g.setAttribute('transform', `rotate(${((k - 1 + e) * w).toFixed(2)} ${cx} ${cy})`); g.setAttribute('opacity', e.toFixed(3)); }, 600, 500 + k * (n > 12 ? 60 : 380));
       });
-      cap.innerHTML = sym.n === Infinity ? 'Any thin slice is the whole crest: a circle looks the same at every angle.' : `The yellow wedge is ${Math.round(w)}° of the crest. Turn it ${n} times and you have the whole thing.${sym.axes.length >= n ? ' Each wedge is also mirror-symmetric, so the true unit is half a wedge.' : ''}`;
+      cap.innerHTML = sym.n === Infinity ? 'A circle: any slice is the whole.' : `${Math.round(w)}°, turned ${n} times.${sym.axes.length >= n ? ' Each wedge mirrors itself, so the true unit is half of one.' : ''}`;
     } else if (sym.axes.length) {
       pcsG.style.opacity = 0.12;
       const ax = sym.axes[0];
       over.innerHTML = `<clipPath id="half"><rect x="${cx}" y="-200" width="900" height="1400"/></clipPath>
-        <g style="transform-origin:${cx}px ${cy}px;transform-box:view-box;transform:rotate(${ax - 90}deg)"><use href="#pcs" clip-path="url(#half)" fill="var(--kihada)"/><g class="mir" style="transform-origin:${cx}px ${cy}px;transform-box:view-box"><use href="#pcs" clip-path="url(#half)" fill="var(--shiro)"/></g>
+        <g transform="rotate(${ax - 90} ${cx} ${cy})"><use href="#pcs" clip-path="url(#half)" fill="var(--kihada)"/><g class="mir" opacity="0.2"><use href="#pcs" clip-path="url(#half)" fill="var(--shiro)"/></g>
         <line x1="${cx}" y1="-120" x2="${cx}" y2="1120" stroke="var(--aobana)" stroke-width="5" stroke-dasharray="14 10"/></g>`;
-      $('.mir', over).animate([{ transform: 'scaleX(1)', opacity: 0.2 }, { transform: 'scaleX(-1)', opacity: 1 }], { duration: reduced ? 0 : 1200, delay: reduced ? 0 : 500, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'both' });
-      cap.textContent = 'Only one mirror axis. The yellow half, flipped across the blue line, gives you the other half.';
+      const mir = $('.mir', over);
+      run((t) => { const e = easeIO(t); mir.setAttribute('transform', `translate(${cx} 0) scale(${(1 - 2 * e).toFixed(3)} 1) translate(${-cx} 0)`); mir.setAttribute('opacity', (0.2 + 0.8 * e).toFixed(3)); }, 1200, 500);
+      cap.textContent = 'One mirror axis.';
     } else {
-      cap.textContent = 'No part repeats exactly, so the whole crest is its own unit. Crests like this were drawn freehand, not built up from a repeated wedge.';
+      cap.textContent = 'Nothing repeats: drawn freehand.';
     }
   }
   if (s === 'compass' && c.recipe) {
     pcsG.style.opacity = 0.16;
     over.innerHTML = `<g transform="translate(500 500)"><svg x="-500" y="-500" width="1000" height="1000" viewBox="-500 -500 1000 1000" overflow="visible" id="cmp">${crestMarkup(c.recipe, { guides: true })}</svg></g>`;
     animateConstruction($('#cmp', over), { speed: 1.4, keepGuides: 0.35 });
-    cap.innerHTML = `A rebuild using only circles and straight lines, the way crest painters lay them out. The faint shape underneath is the original. <button id="to-ws" class="text-btn">Open in the workshop</button>`;
+    cap.innerHTML = `Circles and straight lines only; the faint shape is the original. <button id="to-ws" class="text-btn">Open in the workshop</button>`;
     $('#to-ws').onclick = () => { ws.set({ ...DEFAULT, ...c.recipe }); $('#workshop').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' }); setTimeout(() => ws.draw(), reduced ? 0 : 700); };
   }
 }
@@ -326,13 +344,14 @@ const ws = (() => {
   $('#l-cs').innerHTML = ladder('centerSize', 'Centre size');
   const icons = (key, label, set, names) => `<div class="grp" data-for="${key}"><span id="k-${key}">${label}</span><div class="icons" data-pick="${key}" role="group" aria-labelledby="k-${key}">${Object.keys(set).map((k) => `<button type="button" data-v="${k}" aria-pressed="false" aria-label="${names[k]}" title="${names[k]}">${icon(set[k])}</button>`).join('')}</div></div>`;
   const stepper = (key, label, extra = '') => `<div class="grp" data-for="${key}"><span>${label}<output data-out="${key}"></output></span><div class="stepper"><button type="button" data-step-key="${key}" data-dir="-1" aria-label="${label}: less">‹</button>${extra}<button type="button" data-step-key="${key}" data-dir="1" aria-label="${label}: more">›</button></div></div>`;
-  $('#shelf').innerHTML = [
+  $('#shelf').innerHTML = '<div class="controls">' + [
     icons('layout', 'Arrangement', ICON.layout, LAYOUTS),
     icons('center', 'Centre', ICON.center, { none: 'No centre', hoshi: 'Star', stamen: 'Stamens', ken: 'Sword stamens', same: 'Repeat the motif' }),
     icons('overlay', 'Overlay', ICON.overlay, { none: 'No overlay', juji: 'Cross', ichimonji: 'The character 一', hiki1: 'One bar', hiki2: 'Two bars', hiki3: 'Three bars' }),
     icons('style', 'Style', ICON.style, { hinata: 'Solid (hinata)', kage: 'Outline (kage)' }),
     stepper('rot', 'Turn', '<svg viewBox="-50 -50 100 100" aria-hidden="true"><path id="dial" fill-rule="evenodd"/></svg>'),
     stepper('aspect', 'Stretch'), stepper('dy', 'Shift down'), stepper('lobes', 'Quince lobes'),
+  ].join('') + '</div>' + [
     `<div class="actions"><button type="button" class="primary" id="ws-draw">Draw with compass</button><button type="button" id="ws-guides" aria-pressed="false">Guides</button><button type="button" id="ws-random">Surprise me</button><button type="button" id="ws-download">Download SVG</button></div>`,
   ].join('');
   const STEPS = { rot: [15, 0, 180], aspect: [0.05, 0.4, 1.6], dy: [0.02, -0.4, 0.4], lobes: [1, 4, 8] };
@@ -340,19 +359,32 @@ const ws = (() => {
   root.addEventListener('click', (e) => {
     const pick = e.target.closest('[data-pick] button');
     if (pick) return set({ ...spec, [pick.parentElement.dataset.pick === 'enclosure' ? 'enclosure' : pick.parentElement.dataset.pick]: pick.dataset.v });
-    const tk = e.target.closest('.tick');
-    if (tk) return set({ ...spec, [tk.dataset.key]: +tk.dataset.v });
     const st = e.target.closest('[data-step-key]');
     if (st) { const k = st.dataset.stepKey, [d, lo, hi] = STEPS[k]; return set({ ...spec, [k]: +Math.min(hi, Math.max(lo, spec[k] + d * +st.dataset.dir)).toFixed(2) }); }
   });
   root.addEventListener('keydown', (e) => {
     const sl = e.target.closest('[role="slider"]');
-    if (!sl || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    if (!sl || sl.getAttribute('aria-disabled') === 'true' || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
     e.preventDefault();
     const k = sl.dataset.key, vals = LADDERS[k], i = nearest(vals, spec[k]);
     const j = e.key === 'Home' ? 0 : e.key === 'End' ? vals.length - 1 : Math.min(vals.length - 1, Math.max(0, i + (['ArrowUp', 'ArrowRight'].includes(e.key) ? 1 : -1)));
     set({ ...spec, [k]: vals[j] });
   });
+  // drag along a ladder (or press anywhere on it) to set the value; the tick nearest the pointer wins
+  let drag = null;
+  const tickAt = (sl, y) => [...sl.querySelectorAll('.tick')].reduce((a, t) => { const r = t.getBoundingClientRect(), d = Math.abs(r.top + r.height / 2 - y); return d < a.d ? { t, d } : a; }, { t: null, d: Infinity }).t;
+  const pull = (sl, y) => { const t = tickAt(sl, y); if (t && +t.dataset.v !== spec[sl.dataset.key]) set({ ...spec, [sl.dataset.key]: +t.dataset.v }); };
+  const hot = (sl, on) => leaders.querySelector(`[data-for="${sl.closest('.note').dataset.note}"]`)?.classList.toggle('hot', on);
+  root.addEventListener('pointerdown', (e) => {
+    const sl = e.target.closest('[role="slider"]');
+    if (!sl || sl.getAttribute('aria-disabled') === 'true' || e.button > 0) return;
+    e.preventDefault(); sl.focus({ preventScroll: true }); sl.setPointerCapture(e.pointerId);
+    drag = sl; sl.classList.add('dragging'); hot(sl, true); pull(sl, e.clientY);
+  });
+  root.addEventListener('pointermove', (e) => { if (drag) pull(drag, e.clientY); });
+  const drop = () => { if (!drag) return; drag.classList.remove('dragging'); hot(drag, false); drag = null; };
+  root.addEventListener('pointerup', drop);
+  root.addEventListener('pointercancel', drop);
   const nearest = (vals, v) => vals.reduce((bi, x, i) => (Math.abs(x - v) < Math.abs(vals[bi] - v) ? i : bi), 0);
   sketch.querySelectorAll('.note').forEach((n) => {
     n.addEventListener('mouseenter', () => leaders.querySelector(`[data-for="${n.dataset.note}"]`)?.classList.add('hot'));
@@ -372,14 +404,15 @@ const ws = (() => {
     const show = { n: ring, rows: grid, cols: grid, fixed: !ring && !grid, lobes: spec.enclosure === 'mokko', center: ring, rot: ring || spec.layout === 'single', aspect: ['hishi', 'uroko'].includes(spec.motif) };
     root.querySelectorAll('[data-for]').forEach((el) => { if (el.dataset.for in show) el.hidden = !show[el.dataset.for]; });
     $('[data-for="fixed"]').textContent = `${spec.layout === 'mitsumori' ? 3 : spec.motif === 'none' ? 0 : 1} . set by arrangement`;
-    $('#l-cs').style.opacity = ring && spec.center !== 'none' ? 1 : 0.35;
-    $('#l-r').style.opacity = ring ? 1 : 0.35;
+    // distance and centre size only mean something on a ring (and a ring with a centre): otherwise they rest, greyed
+    const off = { r: !ring, centerSize: !ring || spec.center === 'none' };
+    Object.entries(off).forEach(([k, o]) => { const sl = $(`[role="slider"][data-key="${k}"]`); sl.setAttribute('aria-disabled', o); sl.tabIndex = o ? -1 : 0; });
     $('#o-motif').textContent = MOTIFS[spec.motif]?.en || 'None';
     $('#o-enc').textContent = encName(spec.enclosure);
     $('#o-count').textContent = ring ? spec.n : grid ? `${spec.rows} × ${spec.cols}` : '';
-    $('#o-r').textContent = (+spec.r).toFixed(2);
+    $('#o-r').textContent = off.r ? 'Ring only' : (+spec.r).toFixed(2);
     $('#o-size').textContent = (+spec.size).toFixed(2);
-    $('#o-cs').textContent = (+spec.centerSize).toFixed(2);
+    $('#o-cs').textContent = !ring ? 'Ring only' : spec.center === 'none' ? 'Pick a centre' : (+spec.centerSize).toFixed(2);
     $('#ws-guides').setAttribute('aria-pressed', guides);
   }
 
@@ -392,21 +425,27 @@ const ws = (() => {
     const units = b.guides.filter((g) => g.step === 'motif' && g.c).map((g) => ({ x: g.c[0], y: g.c[1], s: g.c[2] }));
     const ctr = b.guides.find((g) => g.step === 'layout' && g.c)?.c || [0, spec.dy * 400];
     const best = (score, fx, fy) => (units.length ? units.reduce((a, u) => (score(u) > score(a) ? u : a)) : { x: fx, y: fy, s: 60 });
-    const tl = best((u) => -u.x - u.y, -150, -150), tr = best((u) => u.x - u.y, 150, -150), rm = best((u) => u.x - Math.abs(u.y) * 0.3, 160, 0), br = best((u) => u.x + u.y, 150, 150);
+    const tl = best((u) => -u.x - u.y, -150, -150), tr = best((u) => u.x - u.y, 150, -150), br = best((u) => u.x + u.y, 150, 150);
+    // targets on each side run top to bottom in the same order as their notes, so no two lines cross
+    const R = spec.enclosure === 'none' ? 300 : 436, ey = (tl.y + ctr[1]) / 2;
     const T = {
       motif: [tl.x, tl.y],
-      enc: spec.enclosure === 'none' ? [-300, 0] : [-436, 0],
+      enc: [-Math.sqrt(Math.max(0, R * R - ey * ey)), ey],
       cs: [ctr[0], ctr[1]],
       count: [tr.x, tr.y],
-      r: units.length ? [(ctr[0] + rm.x) / 2, (ctr[1] + rm.y) / 2] : [rm.x, rm.y],
+      r: units.length ? [(ctr[0] + br.x) / 2, (ctr[1] + br.y) / 2] : [br.x, 0],
       size: [br.x + br.s * 0.6, br.y + br.s * 0.6],
     };
     const to = (x, y) => { const p = new DOMPoint(x, y).matrixTransform(ctm); return [p.x - box.left, p.y - box.top]; };
+    // each line leaves its label, drops down its own lane beside the notes, then runs in to its point;
+    // upper notes take the lanes nearer the crest
     leaders.innerHTML = [...sketch.querySelectorAll('.note')].map((n) => {
       const lab = n.querySelector('.note-label').getBoundingClientRect(), left = n.classList.contains('l');
+      const k = n.classList.contains('n1') ? 2 : n.classList.contains('n2') ? 1 : 0;
       const ax = (left ? lab.right + 16 : lab.left - 16) - box.left, ay = lab.top + lab.height / 2 - box.top;
+      const lane = ax + (left ? 1 : -1) * (16 + k * 16);
       const [tx, ty] = to(...T[n.dataset.note]);
-      return `<g data-for="${n.dataset.note}"><path d="M${f1(ax)} ${f1(ay)}H${f1(tx)}V${f1(ty)}"/><circle cx="${f1(tx)}" cy="${f1(ty)}" r="6"/></g>`;
+      return `<g data-for="${n.dataset.note}"><path d="M${f1(ax)} ${f1(ay)}H${f1(lane)}V${f1(ty)}H${f1(tx)}"/><circle cx="${f1(tx)}" cy="${f1(ty)}" r="2.5"/></g>`;
     }).join('');
   }
 
@@ -440,38 +479,68 @@ const ws = (() => {
 // ================= FOOTER: A CLOTH OF CRESTS =================
 // Each crest turns by whole steps of its own symmetry, so it lands looking unchanged.
 // The short yellow line between the rows turns the whole cloth in a wave and deals new crests.
-function turnOf(s) {
-  const step = s.layout === 'ring' ? 360 / s.n : s.layout === 'mitsumori' ? 120 : s.layout === 'grid' && s.rows === s.cols ? 90 : s.layout === 'single' && s.motif === 'none' ? 90 : 360;
-  return step * Math.ceil(120 / step);
-}
+const stepOf = (s) => (s.layout === 'ring' ? 360 / s.n : s.layout === 'mitsumori' ? 120 : s.layout === 'grid' && s.rows === s.cols ? 90 : s.layout === 'single' && s.motif === 'none' ? 90 : 360);
+function turnOf(s) { const step = stepOf(s); return step * Math.ceil(120 / step); }
 let seed = 1600, spins = 0;
 function weaveCell(s) {
   const b = build(s);
-  return `<button type="button" class="turn" style="--deg:${turnOf(b.spec)}deg" aria-label="${b.name.en}: open in the workshop"><svg viewBox="-500 -500 1000 1000" aria-hidden="true">${crestMarkup(b)}</svg></button>`;
+  return `<button type="button" class="turn" style="--deg:${turnOf(b.spec)}deg" data-step="${stepOf(b.spec)}" aria-label="${b.name.en}: open in the workshop"><svg viewBox="-500 -500 1000 1000" aria-hidden="true">${crestMarkup(b)}</svg></button>`;
 }
 function weave() {
-  const el = $('#weave'), n = 12;
-  const specs = Array.from({ length: n * 2 }, (_, i) => randomSpec(seed + i * 7919));
-  const row = (r) => `<div class="row">${specs.slice(r * n, r * n + n).map((s, i) => `<span class="cell" style="--d:${(i + r * 3) * 45}ms;transform:rotate(${spins * 360}deg)" data-i="${r * n + i}">${weaveCell(s)}</span>`).join('')}</div>`;
-  el.innerHTML = row(0) + '<button type="button" class="again" aria-label="Deal new crests" title="Again"><span></span></button>' + row(1);
+  // two blocks of two rows on the 12-column grid; narrower screens show 8 or 4 columns (CSS hides the rest)
+  const el = $('#weave'), per = 24;
+  const specs = Array.from({ length: per * 2 }, (_, i) => randomSpec(seed + i * 7919));
+  const block = (b) => `<div class="row">${specs.slice(b * per, b * per + per).map((s, i) => `<span class="cell" style="--d:${((i % 12) + Math.floor(i / 12) * 3 + b * 6) * 40}ms;transform:rotate(${spins * 360}deg)" data-i="${b * per + i}">${weaveCell(s)}</span>`).join('')}</div>`;
+  el.innerHTML = block(0) + '<button type="button" class="again" aria-label="Draw new crests"><b>Draw again</b></button>' + block(1);
   el.querySelector('.again').onclick = again;
   el.onclick = (e) => {
     const t = e.target.closest('.turn'); if (!t) return;
-    const s = specs[+t.parentElement.dataset.i];
+    const s = el._specs[+t.parentElement.dataset.i];
     morph(t.querySelector('svg'), ws.svg, () => { ws.set(s); $('#workshop').scrollIntoView({ behavior: 'instant', block: 'start' }); });
     if (!document.startViewTransition || reduced) $('#workshop').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
   };
+  el._specs = specs;
 }
+// The pointer is a wide, soft field: crests near its middle spin fast, those at its edge slowly.
+// Each one speeds up and slows down smoothly, and when the pointer leaves it settles on the next
+// whole step of its own symmetry, so it comes to rest looking unchanged.
+(() => {
+  if (reduced) return;
+  const el = $('#weave'), R = 240, VMAX = 540; // px of reach, degrees per second at the centre
+  let px = null, py = null, raf = 0, last = 0;
+  const state = new WeakMap();
+  const tick = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    let busy = false;
+    el.querySelectorAll('.turn').forEach((t) => {
+      let st = state.get(t);
+      const r = t.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const d = px == null ? Infinity : Math.hypot(px - cx, py - cy), f = Math.max(0, 1 - d / R);
+      if (!st) { if (!f) return; st = { a: 0, v: 0 }; state.set(t, st); }
+      const want = VMAX * f * f;
+      st.v += (want - st.v) * Math.min(1, dt * (want > st.v ? 3 : 2.2));
+      if (want === 0 && st.v < 30) {
+        const step = +t.dataset.step || 360, goal = Math.ceil(st.a / step - 1e-6) * step;
+        st.a += (goal - st.a) * Math.min(1, dt * 6); st.v = 0;
+        if (Math.abs(goal - st.a) < 0.2) { st.a = goal % 360; state.delete(t); t.firstElementChild.style.transform = ''; return; }
+      } else st.a += st.v * dt;
+      t.firstElementChild.style.transform = `rotate(${st.a.toFixed(2)}deg)`;
+      busy = true;
+    });
+    raf = busy || px != null ? requestAnimationFrame(tick) : 0;
+  };
+  const wake = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+  el.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; px = e.clientX; py = e.clientY; wake(); });
+  el.addEventListener('pointerleave', () => { px = py = null; wake(); });
+})();
 function again() {
   spins += 1;
-  $('#weave').querySelectorAll('.cell').forEach((c) => { c.style.transform = `rotate(${spins * 360}deg)`; });
+  const el = $('#weave');
+  el.querySelectorAll('.cell').forEach((c) => { c.style.transform = `rotate(${spins * 360}deg)`; });
   setTimeout(() => {
     seed = (Math.random() * 1e9) | 0;
-    const specs = Array.from({ length: 24 }, (_, i) => randomSpec(seed + i * 7919));
-    $('#weave').querySelectorAll('.cell').forEach((c, i) => { c.innerHTML = weaveCell(specs[i]); });
-    const el = $('#weave'), prev = el.onclick;
-    el.onclick = (e) => { const t = e.target.closest('.turn'); if (!t) return; const s = specs[+t.parentElement.dataset.i]; morph(t.querySelector('svg'), ws.svg, () => { ws.set(s); $('#workshop').scrollIntoView({ behavior: 'instant', block: 'start' }); }); if (!document.startViewTransition || reduced) $('#workshop').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' }); };
-    void prev;
+    el._specs = Array.from({ length: 48 }, (_, i) => randomSpec(seed + i * 7919));
+    el.querySelectorAll('.cell').forEach((c, i) => { c.innerHTML = weaveCell(el._specs[i]); });
   }, reduced ? 0 : 700);
 }
 

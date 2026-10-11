@@ -19,6 +19,7 @@
   --m: clamp(24px, 7.78vw, 112px);   /* page margin: 112 at 1440 */
   --gut: clamp(12px, 1.67vw, 24px);  /* gutter: 24 at 1440 */
   --s1: 4px; --s2: 8px; --s3: 16px; --s4: 24px; --s5: 40px; --s6: 64px; --s7: 112px;
+  --page: clamp(64px, 8.9vw, 128px); /* space above and below each section: 128 at 1440 */
   --ease: cubic-bezier(.6, 0, .2, 1);       /* glide: things that move place */
   --ease-in: cubic-bezier(.2, .7, .2, 1);   /* arrive: things that appear */
   --spring: cubic-bezier(.34, 1.56, .64, 1);/* settle: a little past, then home */
@@ -51,7 +52,7 @@ html.js .in [data-reveal], html.js .in[data-reveal] { opacity: 1; transform: non
 .guides .dot { fill: var(--aobana); stroke: none; }
 
 /* ---------- hero (unchanged in layout; set in the system's type) ---------- */
-.hero { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; gap: var(--s6); padding: var(--s6) var(--m); }
+.hero { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; gap: var(--s6); padding: var(--page) var(--m); }
 .hero-type { display: flex; gap: var(--s5); align-items: flex-start; }
 .hero-kanji { font-size: clamp(90px, 13vw, 190px); line-height: 1; letter-spacing: .06em; }
 .hero h1 { font-size: clamp(28px, 3.2vw, 44px); font-weight: 500; line-height: 1.15; letter-spacing: .04em; text-transform: uppercase; max-width: 10ch; margin-top: var(--s3); }
@@ -67,7 +68,7 @@ html.js .in [data-reveal], html.js .in[data-reveal] { opacity: 1; transform: non
 .hero-crest figcaption b { font: 400 18px var(--yuji); color: var(--shiro); letter-spacing: .06em; text-transform: none; margin-right: var(--s2); }
 
 /* ---------- framed sections: one 12-column grid ---------- */
-.frame { min-height: 100vh; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: var(--gut); row-gap: var(--s5); padding: 48px var(--m) var(--s5); position: relative; }
+.frame { min-height: 100vh; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: var(--gut); row-gap: var(--s5); padding: var(--page) var(--m); position: relative; }
 .ftitle { grid-column: 1 / -1; grid-row: 1; display: flex; justify-content: center; align-items: baseline; flex-wrap: wrap; gap: var(--s3); text-align: center; }
 .ftitle [lang='ja'] { font: 30px/1.2 var(--yuji); letter-spacing: .08em; }
 .ftitle .ften { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
@@ -125,8 +126,8 @@ html.js .in [data-reveal], html.js .in[data-reveal] { opacity: 1; transform: non
 .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s1) var(--s3); margin-top: var(--s2); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
 .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 .text-btn { color: var(--kihada); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
-.strip { display: flex; justify-content: space-between; width: 100%; }
-.strip button { width: 22px; height: 22px; opacity: .35; transition: opacity .3s, transform .5s var(--spring); }
+.strip { display: grid; grid-template-columns: repeat(10, 24px); gap: var(--s3); justify-content: center; }
+.strip button { width: 24px; height: 24px; opacity: .35; transition: opacity .3s, transform .5s var(--spring); }
 .strip button:hover { opacity: .8; transform: translateY(-2px); }
 .strip button[aria-current='true'] { opacity: 1; }
 .strip button[aria-current='true'] path { fill: var(--kihada); }
@@ -139,9 +140,12 @@ html.js .in [data-reveal], html.js .in[data-reveal] { opacity: 1; transform: non
 .ws-crest { grid-column: 4 / 10; grid-row: 1 / 4; align-self: center; justify-self: center; width: min(100%, 58vh); }
 #ws-svg { width: 100%; display: block; overflow: visible; }
 .leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-.leaders path { fill: none; stroke: var(--aobana); stroke-width: 1.5; stroke-linejoin: round; transition: stroke .3s; }
-.leaders circle { fill: var(--cloth); stroke: var(--aobana); stroke-width: 2; transition: stroke .3s; }
-.leaders .hot path, .leaders .hot circle { stroke: var(--kihada); }
+.leaders g { opacity: .5; transition: opacity .3s; }
+.leaders path { fill: none; stroke: var(--aobana); stroke-width: 1; stroke-linejoin: round; transition: stroke .3s; }
+.leaders circle { fill: var(--aobana); transition: fill .3s; }
+.leaders .hot { opacity: 1; }
+.leaders .hot path { stroke: var(--kihada); }
+.leaders .hot circle { fill: var(--kihada); }
 .note { position: relative; z-index: 1; display: flex; flex-direction: column; gap: var(--s3); }
 .note.l { grid-column: 1 / 4; align-items: flex-end; text-align: right; }
 .note.r { grid-column: 10 / 13; align-items: flex-start; }
@@ -161,17 +165,23 @@ html.js .in [data-reveal], html.js .in[data-reveal] { opacity: 1; transform: non
 .note.l .ladders { flex-direction: row-reverse; }
 .ladder { display: flex; flex-direction: column; gap: var(--s2); align-items: inherit; }
 .note.l .ladder { align-items: flex-end; }
-.ladder > div { display: flex; flex-direction: column-reverse; align-items: inherit; }
+.ladder > div { display: flex; flex-direction: column-reverse; align-items: inherit; padding: var(--s2) 0; cursor: ns-resize; touch-action: none; user-select: none; }
+.ladder > div[aria-disabled='true'] { opacity: .35; cursor: default; }
+.ladder > div:focus-visible { outline: none; }
+.ladder > div:focus-visible .tick.cur span, .ladder > .dragging .tick.cur span { width: 44px; }
 .ladder small { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
 .tick { height: 8px; width: 44px; display: flex; align-items: center; }
 .note.l .tick { justify-content: flex-end; }
 .tick span { height: 2px; width: 10px; background: var(--dim); transition: width .35s var(--spring), background .3s; }
 .tick.filled span { width: 18px; background: var(--shiro); }
 .tick.cur span { width: 34px; background: var(--kihada); }
-.tick:hover span { width: 26px; }
+.ladder > div:not([aria-disabled='true']) .tick:hover span { width: 26px; }
+.tick { pointer-events: none; }
 .fixed { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
 
-.shelf { grid-column: 1 / -1; grid-row: 3; display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s4) var(--s5); }
+/* the shelf: the remaining controls in two rows of four on the left, the actions stacked on the right */
+.shelf { grid-column: 1 / -1; grid-row: 3; display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s6); }
+.controls { display: grid; grid-template-columns: repeat(4, max-content); gap: var(--s4) var(--s6); align-items: end; }
 .grp { display: flex; flex-direction: column; gap: var(--s2); }
 .grp > span { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
 .grp > span output { color: var(--shiro); margin-left: var(--s2); }
@@ -183,7 +193,7 @@ html.js .in [data-reveal], html.js .in[data-reveal] { opacity: 1; transform: non
 .stepper button:hover { color: var(--shiro); }
 .stepper svg { width: 24px; height: 24px; display: block; }
 .stepper svg path { fill: var(--shiro); }
-.actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--s4); align-items: center; padding-bottom: var(--s2); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.actions { display: flex; flex-direction: column; gap: var(--s2); align-items: flex-end; text-align: right; padding-bottom: var(--s1); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 .actions button { transition: color .3s; }
 .actions button:hover { color: var(--kihada); }
 .actions .primary { color: var(--kihada); }
@@ -192,21 +202,27 @@ html.js .in [data-reveal], html.js .in[data-reveal] { opacity: 1; transform: non
 .actions [aria-pressed='false'] { color: var(--mute); }
 
 /* ---------- footer: a cloth of crests ---------- */
-.foot { min-height: 0; grid-template-rows: auto auto; row-gap: var(--s6); padding-top: var(--s6); padding-bottom: var(--s5); }
-.weave { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: var(--s3); }
-.weave .row { display: flex; gap: var(--s5); flex-wrap: wrap; justify-content: center; }
-.weave .cell { display: block; transition: transform 1.4s cubic-bezier(.7, 0, .2, 1); transition-delay: var(--d, 0ms); }
-.turn { display: block; width: 52px; height: 52px; }
-.turn svg { width: 100%; height: 100%; display: block; overflow: visible; transition: transform .9s cubic-bezier(.65, 0, .35, 1); }
-.turn:hover svg, .turn:focus-visible svg { transform: rotate(var(--deg)); transition: transform 1.15s var(--spring); }
-.again { width: 96px; height: 24px; display: flex; align-items: center; justify-content: center; }
-.again span { display: block; width: 24px; height: 3px; background: var(--kihada); transition: width .45s var(--spring), background-color .3s; }
-.again:hover span, .again:focus-visible span { width: 64px; background: var(--shiro); }
+.foot { min-height: 0; grid-template-rows: auto auto; row-gap: var(--s6); padding-top: var(--page); padding-bottom: var(--s6); }
+.weave { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: var(--s4); }
+.weave .row { width: 100%; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gut); row-gap: var(--s4); }
+.weave .cell { display: flex; justify-content: center; transition: transform 1.4s cubic-bezier(.7, 0, .2, 1); transition-delay: var(--d, 0ms); }
+.turn { display: block; width: 100%; max-width: 84px; aspect-ratio: 1; }
+.turn svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.turn:focus-visible svg { transform: rotate(var(--deg)); transition: transform 1.15s var(--spring); }
+.again { height: 32px; padding: 0 var(--s2); color: var(--kihada); transition: color .3s, letter-spacing .45s var(--spring); }
+.again b { font-weight: 500; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; transition: letter-spacing .45s var(--spring); }
+.again:hover, .again:focus-visible { color: var(--shiro); }
+.again:hover b, .again:focus-visible b { letter-spacing: .32em; }
 .credit { grid-column: 1 / 7; font-size: 11px; line-height: 1.8; color: var(--mute); align-self: end; }
 .credit a { color: var(--soft); text-decoration: underline; text-decoration-color: var(--aobana); text-underline-offset: 3px; }
 .sign { grid-column: 10 / 13; justify-self: end; align-self: end; display: flex; align-items: baseline; gap: var(--s2); }
 .sign [lang='ja'] { font: 22px var(--yuji); letter-spacing: .08em; }
 .sign span:last-child { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
+
+/* ---------- preview-only tweak (js/tweak.js) ---------- */
+.tweak { position: fixed; right: var(--s4); top: var(--s4); z-index: 50; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); background: var(--kachi); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.tweak input { width: 160px; accent-color: var(--kihada); }
+.tweak output { color: var(--shiro); min-width: 4ch; }
 
 /* ---------- shared-element moves between sections ---------- */
 ::view-transition-group(crest) { animation-duration: .8s; animation-timing-function: var(--ease); }
@@ -235,10 +251,21 @@ html.js .in [data-reveal], html.js .in[data-reveal] { opacity: 1; transform: non
   .note.l .ladder { align-items: flex-start; }
   .leaders { display: none; }
   .credit, .sign { justify-self: start; }
+  .shelf { flex-direction: column; align-items: flex-start; }
+  .controls { grid-template-columns: repeat(2, max-content); }
+  .actions { align-items: flex-start; text-align: left; }
+}
+@media (max-width: 1100px) {
+  .weave .row { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .weave .row .cell:nth-child(n + 17) { display: none; }
+}
+@media (max-width: 640px) {
+  .weave .row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .weave .row .cell:nth-child(n + 9) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   html.js [data-reveal] { opacity: 1; transform: none; transition: none; }
-  .tile, .row-label, .weave .cell, .turn svg, .tick span, .again span { transition: none !important; }
+  .tile, .row-label, .weave .cell, .turn svg, .tick span, .again b { transition: none !important; }
   .turn:hover svg { transform: none; }
 }
