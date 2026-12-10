@@ -10,6 +10,6 @@ const map = { imports: Object.fromEntries(mods.map((f) => [`./js/${f}`, `./js/${
 const tag = `<script type="importmap" id="kamon-version" data-v="${v}">${JSON.stringify(map)}</script>`;
 let html = fs.readFileSync(`${ROOT}/index.html`, 'utf8');
 html = html.replace(/<script type="importmap" id="kamon-version"[^]*?<\/script>\n?\s*/, '');
-html = html.replace(/<script type="module" src="js\/main\.js[^"]*"><\/script>/, `${tag}\n  <script type="module" src="./js/main.js?v=${v}"></script>`);
+html = html.replace(/<script type="module" src="(?:\.\/)?js\/main\.js[^"]*"><\/script>/, `${tag}\n  <script type="module" src="./js/main.js?v=${v}"></script>`);
 fs.writeFileSync(`${ROOT}/index.html`, html);
 console.log('stamped', v);
