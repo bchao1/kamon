@@ -129,6 +129,7 @@ html.sheet-open { overflow: hidden; }
 .board.quiet .tile .lbl { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); opacity: 0; pointer-events: none; z-index: 2; }
 .board.quiet .tile:hover .lbl, .board.quiet .tile:focus-visible .lbl { opacity: 1; }
 .tile.gone { opacity: 0; pointer-events: none; }
+.board.await .tile { opacity: 0; }
 .row-label { position: absolute; left: 0; top: 0; text-align: center; transition: transform .9s var(--ease), opacity .5s; }
 .row-label b { display: block; font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
 .row-label b[lang='ja'] { font: 18px/1.3 var(--yuji); letter-spacing: .1em; text-transform: none; }
@@ -280,6 +281,10 @@ html.sheet-open { overflow: hidden; }
   .weave .row .cell:nth-child(n + 17) { display: none; }
 }
 @media (max-width: 720px) {
+  /* so many houses: they scroll inside their own box, softly faded at its edges, while the page stays put */
+  #gallery > .g-board { height: 64vh; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(transparent, #000 24px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(transparent, #000 24px, #000 calc(100% - 40px), transparent); }
+  #gallery > .g-board > .board { position: relative; inset: auto; padding-top: 0; }
   /* the crest stays pinned at the top while you work the controls below it, so every change shows at once */
   .ws { grid-template-columns: 1fr; row-gap: var(--s5); align-items: start; }
   .ws > .ws-crest { position: sticky; top: 0; z-index: 2; width: auto; margin: 0 calc(-1 * var(--m)); padding: var(--s3) var(--m) var(--s4); background: var(--ai) var(--grain); gap: var(--s2); }

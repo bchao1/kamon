@@ -68,8 +68,10 @@ function morph(fromEl, toEl, update) {
 // S6: the Oda crest draws itself once, low on the centre line. Scrolling pins the hero for one screen while the crest
 // rises into full view, turning one step of its own symmetry (72°), and the words step aside. Scrolling on, the
 // crest shrinks onto its own tile among the twenty houses and disappears into it.
+// On narrower screens nothing moves with your finger: the crest turns its step once, on its own, after it has drawn
+// itself, and when the houses arrive they ripple in from its tile (see arriveHouses).
 const HERO = BY_KEY.oda;
-const heroMotion = !reduced && matchMedia('(min-width: 1101px)');
+const heroWide = matchMedia('(min-width: 1101px)');
 const lerp = (a, b, t) => a + (b - a) * t, clamp01 = (t) => Math.min(1, Math.max(0, t));
 const easeHero = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const heroCap = () => { $('#hero-cap').innerHTML = t('heroCap', clanText(HERO)).replace('<b>', '<b lang="ja">'); };
@@ -78,12 +80,26 @@ function hero() {
   svg.innerHTML = crestMarkup(HERO.recipe, { guides: true });
   $('#hero-traced').innerHTML = crestPath(HERO);
   heroCap();
-  animateConstruction(svg, { speed: 1, keepGuides: 0.18 });
+  animateConstruction(svg, { speed: 1, keepGuides: 0.18 }).then(() => {
+    // narrow screens: once drawn, the crest turns one step of its symmetry by itself, slowly, and rests
+    if (!reduced && !heroWide.matches) $('.hero-crest').animate([{ rotate: '0deg' }, { rotate: '72deg' }], { duration: 2200, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'forwards' });
+  });
 }
 (() => {
   const track = $('.hero-track'), fig = $('.hero-crest'), built = $('#hero-svg'), traced = $('#hero-traced'), gallery = $('#gallery');
   const words = $('.hero-words'), late = [$('.hero-kanji'), $('.hero-nav')], cue = $('.cue');
   let on = false, queued = false;
+  const place = (cx, cy, size, rot, fade, q, lands, home) => {
+    fig.style.width = `${size}px`;
+    fig.style.setProperty('transform', `translate(${(cx - size / 2).toFixed(1)}px, ${(cy - size / 2).toFixed(1)}px) rotate(${rot.toFixed(2)}deg)`, 'important');
+    fig.style.opacity = fade;
+    fig.style.visibility = q >= 1 ? 'hidden' : '';
+    built.style.opacity = lands ? 1 - clamp01(q * 1.6) : 1;
+    traced.style.opacity = lands ? clamp01(q * 1.6 - 0.3) : 0;
+    // the swap between flying crest and tile is instant, so it can't be seen
+    if (home && lands && q > 0 && q < 1) { home.style.transition = 'none'; home.style.opacity = 0; }
+    else if (home && home.style.opacity === '0') { home.style.opacity = ''; requestAnimationFrame(() => requestAnimationFrame(() => { home.style.transition = ''; })); }
+  };
   const centre = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; };
   const aside = (el, t) => { el.style.opacity = 1 - t; el.style.translate = `0 ${(-96 * t).toFixed(1)}px`; };
   function frame() {
@@ -107,25 +123,21 @@ function hero() {
       const [hx, hy, hw] = centre(home.querySelector('svg')), t = easeHero(q);
       cx = lerp(cx, hx, t); cy = lerp(cy, hy, t); size = lerp(cs, hw, t); rot = 72 + 72 * t;
     } else if (q > 0) fade = 1 - easeHero(q);
-    fig.style.width = `${size}px`;
-    fig.style.transform = `translate(${(cx - size / 2).toFixed(1)}px, ${(cy - size / 2).toFixed(1)}px) rotate(${rot.toFixed(2)}deg)`;
-    fig.style.opacity = fade;
-    fig.style.visibility = q >= 1 ? 'hidden' : '';
-    built.style.opacity = lands ? 1 - clamp01(q * 1.6) : 1;
-    traced.style.opacity = lands ? clamp01(q * 1.6 - 0.3) : 0;
-    // the swap between flying crest and tile is instant, so it can't be seen
-    if (home && lands && q > 0 && q < 1) { home.style.transition = 'none'; home.style.opacity = 0; }
-    else if (home && home.style.opacity === '0') { home.style.opacity = ''; requestAnimationFrame(() => requestAnimationFrame(() => { home.style.transition = ''; })); }
+    place(cx, cy, size, rot, fade, q, lands, home);
   }
   const queue = () => { if (on && !queued) { queued = true; requestAnimationFrame(frame); } };
   const reset = () => {
     [words, ...late, cue, fig, built, traced].forEach((el) => el.removeAttribute('style'));
     const home = $('#board').querySelector(`.tile[data-key="${HERO.key}"]`); if (home) home.style.opacity = home.style.transition = '';
   };
-  const toggle = () => { on = !!heroMotion && heroMotion.matches; document.documentElement.classList.toggle('hero-motion', on); if (on) queue(); else reset(); };
+  const toggle = () => {
+    reset(); on = !reduced && heroWide.matches;
+    document.documentElement.classList.toggle('hero-motion', on);
+    if (on) queue();
+  };
   addEventListener('scroll', queue, { passive: true });
   addEventListener('resize', queue);
-  heroMotion && heroMotion.addEventListener('change', toggle);
+  heroWide.addEventListener('change', toggle);
   toggle();
   window.__heroFrame = queue;
 })();
@@ -152,6 +164,7 @@ function initBoard() {
     document.querySelectorAll('#gallery .vmenu button').forEach((x) => x.setAttribute('aria-pressed', x === btn));
     const t = $('#g-title');
     if (!reduced) t.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 600, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    board.parentElement.scrollTop = 0;
     layout();
   });
   new ResizeObserver(() => layout()).observe(board);
@@ -169,10 +182,10 @@ function layout() {
   const fn = $('#g-note'); fn.textContent = mode === 'side' ? t('sekigahara') : t('clickHint'); fn.classList.toggle('story-mode', mode === 'side');
   board.classList.toggle('quiet', mode !== 'grid' && mode !== 'side');
   board.querySelectorAll('.row-label').forEach((l) => l.remove());
-  // the board keeps its CSS height (600px, or 70vh on phones) and grows when an arrangement needs more
+  // the board keeps its CSS height (600px) and grows when an arrangement needs more; on phones it scrolls in its box
   board.classList.remove('wrap');
-  const frame = board.parentElement; frame.style.minHeight = '';
-  const W = board.clientWidth, H = board.clientHeight > 240 ? board.clientHeight : 640;
+  const frame = board.parentElement; frame.style.minHeight = ''; board.style.height = '';
+  const W = board.clientWidth, H = boxed() ? frame.clientHeight : board.clientHeight > 240 ? board.clientHeight : 640;
   let need = H;
   const tile = (c) => board.querySelector(`.tile[data-key="${c.key}"]`);
   const place = (c, x, y, ts, gone = false) => { const el = tile(c); el.style.setProperty('--t', `${ts}px`); el.style.transform = `translate(${x}px, ${y}px)`; el.classList.toggle('gone', gone); el.tabIndex = gone ? -1 : 0; };
@@ -257,7 +270,25 @@ function layout() {
     for (const c of CLANS) if (c.side === 'fallen' || c.side === 'none') place(c, CX - ts / 2, top + (rows * S) / 2, ts, true);
     need = total;
   }
-  if (need > H) frame.style.minHeight = `${Math.ceil(need)}px`;
+  // phones: the board scrolls inside its own box; elsewhere the section grows to fit
+  if (boxed()) board.style.height = `${Math.ceil(Math.max(need, H))}px`;
+  else if (need > H) frame.style.minHeight = `${Math.ceil(need)}px`;
+}
+const boxed = () => matchMedia('(max-width: 720px)').matches;
+// narrow screens: the first time the houses arrive, they ripple in from the Oda tile, once
+function arriveHouses() {
+  if (reduced || heroWide.matches) return;
+  board.classList.add('await');
+  const box = board.parentElement;
+  const go = new IntersectionObserver((es) => {
+    if (!es.some((e) => e.isIntersecting)) return;
+    go.disconnect();
+    const home = board.querySelector('.tile[data-key="oda"]').getBoundingClientRect();
+    const tiles = [...board.querySelectorAll('.tile')].map((el) => { const r = el.getBoundingClientRect(); return [el, Math.hypot(r.left - home.left, r.top - home.top)]; }).sort((x, y) => x[1] - y[1]);
+    board.classList.remove('await');
+    tiles.forEach(([el], k) => el.animate([{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }], { duration: 480, delay: Math.min(k * 14, 700), easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }));
+  }, { threshold: 0.15 });
+  go.observe(box);
 }
 
 // ================= TAKEN APART =================
@@ -693,6 +724,7 @@ onLang(() => {
 applyStatic();
 initBoard();
 layout();
+arriveHouses();
 quietDraw = true; openAnatomy('oda'); quietDraw = false;
 ws.set({ ...DEFAULT, ...BY_KEY.akechi.recipe, enclosure: 'maru' });
 weave();
