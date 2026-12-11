@@ -3,6 +3,7 @@
    System: 12 columns, margin 112 (at 1440), gutter 24; space 4·8·16·24·40·64·112;
    type: Yuji Syuku 88 / 30 / 18, DM Mono 15 / 13 / 11 / 10. */
 :root {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .05 0 0 0 0 .09 0 0 0 0 .2 0 0 0 .35 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --ai: #13213f;        /* cloth */
   --kachi: #0c1730;     /* deep cloth */
   --nando: #2a3d66;     /* raised cloth */
@@ -29,7 +30,7 @@ html { scroll-behavior: smooth; }
 body {
   margin: 0; color: var(--shiro); font: 400 13px/1.75 var(--mono);
   background: var(--ai);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .05 0 0 0 0 .09 0 0 0 0 .2 0 0 0 .35 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-image: var(--grain);
 }
 a { color: var(--shiro); text-decoration: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -77,20 +78,21 @@ html.hero-motion .hero-crest { position: fixed; left: 0; top: 0; z-index: 30; wi
 .hero-cap b { font: 400 18px var(--yuji); color: var(--shiro); letter-spacing: .06em; text-transform: none; margin-right: var(--s2); }
 .cue { position: absolute; left: var(--m); bottom: var(--s6); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
 
-/* ---------- Taken apart: a sheet from the right ---------- */
-#anatomy.sheet { position: fixed; top: 0; right: 0; bottom: 0; left: var(--s6); z-index: 40; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-  padding: var(--s6) var(--m); transform: translateX(100%); transition: transform .7s var(--ease); }
-#anatomy.sheet.open { transform: none; }
-#anatomy.sheet.instant { transition: none; }
-.sheet-back { position: absolute; left: var(--m); top: var(--s5); display: flex; align-items: baseline; gap: var(--s2); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); transition: color .3s; }
-.sheet-back span:first-child { color: var(--kihada); display: inline-block; transition: transform .4s var(--spring); }
-.sheet-back span[lang='ja'] { font: 18px var(--yuji); letter-spacing: .1em; text-transform: none; color: var(--shiro); }
-.sheet-back:hover { color: var(--shiro); }
-.sheet-back:hover span:first-child { transform: translateX(-4px); }
+/* ---------- Taken apart: opens as a circle of deep cloth growing from the crest you picked ---------- */
+#anatomy.sheet { position: fixed; inset: 0; z-index: 40; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s6) var(--m);
+  clip-path: circle(0 at var(--ox, 50%) var(--oy, 50%)); visibility: hidden;
+  transition: clip-path .7s var(--ease-in), visibility 0s .7s; }
+#anatomy.sheet.open { clip-path: circle(var(--or, 150vmax) at var(--ox, 50%) var(--oy, 50%)); visibility: visible;
+  transition: clip-path .9s var(--ease), visibility 0s; }
+/* the way back is one small arrow, pinned top left over the page; its words are for screen readers */
+.sheet-back { position: fixed; left: var(--s4); top: var(--s4); z-index: 3; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--kachi); color: var(--shiro); transition: color .3s; }
+.sheet-back svg { width: 20px; height: 20px; fill: currentColor; transition: transform .4s var(--spring); }
+.sheet-back:hover { color: var(--kihada); }
+.sheet-back:hover svg { transform: translateX(-3px); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .scrim { position: fixed; inset: 0; z-index: 39; background: rgba(6, 12, 28, .62); opacity: 0; pointer-events: none; transition: opacity .6s var(--ease); }
 .scrim.on { opacity: 1; pointer-events: auto; }
 html.sheet-open { overflow: hidden; }
-::view-transition-group(sheet) { animation-duration: .7s; animation-timing-function: var(--ease); }
 
 /* ---------- framed sections: one 12-column grid ---------- */
 .frame { min-height: 100vh; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: var(--gut); row-gap: var(--s5); padding: var(--page) var(--m); position: relative; }
@@ -243,7 +245,6 @@ html.sheet-open { overflow: hidden; }
   .hero > .hero-crest { position: relative !important; width: min(56vw, 40vh); margin: var(--s7) 0 var(--s6); }
   .hero-cap { text-align: center; }
   .cue { display: none; }
-  #anatomy.sheet { left: 0; }
   .frame { grid-template-rows: none; row-gap: var(--s4); }
   .frame > *, .ws > * { grid-column: 1 / -1 !important; grid-row: auto !important; }
   .g-left, .g-right { justify-self: center; }
@@ -254,14 +255,47 @@ html.sheet-open { overflow: hidden; }
   .a-right .v, .a-right .v-en { writing-mode: horizontal-tb; }
   .a-title { font-size: 40px; }
   #stage { flex: none; height: min(70vh, 90vw); }
-  .ws { row-gap: var(--s6); }
-  .ws-crest { order: -1; width: min(86vw, 60vh); }
-  .ws-symbols, .ws-numbers { justify-self: center; }
   .credit, .sign { justify-self: start; }
+  /* narrower screens: each section is its own band of cloth, alternating light and deep indigo, and opens with
+     its number, so it is clear where one section ends and the next begins */
+  #gallery, #field { background: var(--kachi); --cloth: var(--kachi); }
+  .frame { padding-top: var(--s7); padding-bottom: var(--s7); }
+  .ftitle { flex-direction: column; align-items: center; gap: var(--s2); }
+  .ftitle[data-n]::before { content: attr(data-n); font: 400 15px/1 var(--yuji); letter-spacing: .2em; color: var(--mute); margin-bottom: var(--s3); }
+  /* the house menu sits together above the board instead of split around it */
+  #gallery { grid-template-columns: 1fr 1fr; column-gap: var(--s6); }
+  #gallery > .g-left { grid-column: 1 !important; grid-row: 2 !important; justify-self: end; }
+  #gallery > .g-right { grid-column: 2 !important; grid-row: 2 !important; justify-self: start; }
+  #gallery > .g-board { grid-row: 3 !important; }
+  #gallery > .fnote { grid-row: 4 !important; }
+  /* the workshop: the crest on top, then symbols and numbers side by side */
+  .ws { grid-template-columns: 1fr 1fr; column-gap: var(--s6); row-gap: var(--s6); }
+  .ws > .ws-crest { grid-column: 1 / -1 !important; order: -1; width: min(64vw, 46vh); }
+  .ws > .ws-symbols { grid-column: 1 !important; justify-self: end; align-self: start; }
+  .ws > .ws-numbers { grid-column: 2 !important; justify-self: start; align-self: start; }
+  html .lang-switch { position: absolute; }
 }
 @media (max-width: 1100px) {
   .weave .row { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .weave .row .cell:nth-child(n + 17) { display: none; }
+}
+@media (max-width: 720px) {
+  /* the crest stays pinned at the top while you work the controls below it, so every change shows at once */
+  .ws { grid-template-columns: 1fr; row-gap: var(--s5); align-items: start; }
+  .ws > .ws-crest { position: sticky; top: 0; z-index: 2; width: auto; margin: 0 calc(-1 * var(--m)); padding: var(--s3) var(--m) var(--s4); background: var(--ai) var(--grain); gap: var(--s2); }
+  .ws-crest #ws-svg { width: min(46vw, 28vh); margin: 0 auto; }
+  .ws-name [lang='ja'] { font-size: 18px; }
+  .ws-name span:last-child { font-size: 10px; }
+  .ws > .ws-symbols, .ws > .ws-numbers { grid-column: 1 !important; justify-self: stretch; }
+  /* every group is one row: its kanji, then its symbols, wrapping if they need to */
+  .ws-symbols, .tier, .tier.top { flex-direction: column; align-items: stretch; gap: var(--s4); }
+  .sym { flex-direction: row; align-items: flex-start; gap: 14px; width: auto !important; }
+  .sym > b, .num > b { min-width: 2.4em; }
+  .sym .opts { display: flex; flex-wrap: wrap; gap: var(--s2) 10px; direction: ltr; }
+  .ws-numbers { gap: var(--s3); }
+  .num .brush { width: min(180px, 46vw); }
+  .actions { flex-direction: row; flex-wrap: wrap; gap: var(--s3) var(--s5); }
+  #gallery { column-gap: var(--s5); }
 }
 @media (max-width: 640px) {
   .strip { grid-template-columns: repeat(9, 20px); }
@@ -270,6 +304,7 @@ html.sheet-open { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  #anatomy.sheet, #anatomy.sheet.open { transition: none; }
   html.js [data-reveal] { opacity: 1; transform: none; transition: none; }
   .tile, .row-label, .weave .cell, .turn svg, .again b { transition: none !important; }
   .turn:hover svg { transform: none; }

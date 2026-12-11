@@ -275,21 +275,26 @@ function setSheet(open) {
   document.querySelectorAll('body > header, body > main, body > footer').forEach((el) => { el.inert = open; });
   if (open) sheet.scrollTop = 0;
 }
-function sheetMove(fromEl, toEl, update, done) {
-  if (!document.startViewTransition || reduced) { update(); done(); return; }
-  sheet.classList.add('instant'); sheet.style.viewTransitionName = 'sheet';
-  if (fromEl) fromEl.style.viewTransitionName = 'crest';
-  const vt = document.startViewTransition(() => { if (fromEl) fromEl.style.viewTransitionName = ''; update(); if (fromEl && toEl) toEl.style.viewTransitionName = 'crest'; });
-  vt.finished.finally(() => { if (toEl) toEl.style.viewTransitionName = ''; sheet.style.viewTransitionName = ''; sheet.classList.remove('instant'); done(); });
+// Taken apart opens as a circle growing from the crest you picked, and closes by shrinking back into it
+function origin(el) {
+  const r = el?.getBoundingClientRect();
+  const x = r && r.width ? r.left + r.width / 2 : innerWidth / 2, y = r && r.width ? r.top + r.height / 2 : innerHeight / 2;
+  sheet.style.setProperty('--ox', `${x}px`); sheet.style.setProperty('--oy', `${y}px`);
+  sheet.style.setProperty('--or', `${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 8}px`);
 }
 function goToHouse(key, fromEl) {
   returnTo = fromEl?.closest('button') || null;
-  sheetMove(fromEl, stage, () => { quietDraw = !!document.startViewTransition && !reduced; openAnatomy(key); quietDraw = false; setSheet(true); }, () => $('#a-close').focus({ preventScroll: true }));
+  origin(fromEl);
+  openAnatomy(key); setSheet(true);
+  setTimeout(() => $('#a-close').focus({ preventScroll: true }), reduced ? 0 : 500);
 }
 function closeSheet(after) {
   if (!sheet.classList.contains('open')) { after?.(); return; }
-  const tile = board.querySelector(`.tile[data-key="${active}"]`), svg = tile && !tile.classList.contains('gone') && tile.getBoundingClientRect().top < innerHeight && tile.getBoundingClientRect().bottom > 0 ? tile.querySelector('svg') : null;
-  sheetMove(svg ? stage : null, svg, () => setSheet(false), () => { (tile || returnTo)?.focus({ preventScroll: true }); after?.(); });
+  const tile = board.querySelector(`.tile[data-key="${active}"]`), r = tile?.getBoundingClientRect();
+  origin(tile && !tile.classList.contains('gone') && r.top < innerHeight && r.bottom > 0 ? tile.querySelector('svg') : null);
+  setSheet(false);
+  (tile || returnTo)?.focus({ preventScroll: true });
+  setTimeout(() => after?.(), reduced ? 0 : 700);
 }
 $('#a-close').onclick = () => closeSheet();
 scrim.onclick = () => closeSheet();
